@@ -1,7 +1,8 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { PieceFilter, SceneId, ToyState } from "@/lib/chapters";
+import { playCoinFlip } from "@/lib/coin-sound";
 import { billions, circulation, poolShare, reserveCoverage, reservePool, reserves } from "@/lib/facts";
 
 type LayerId =
@@ -218,13 +219,63 @@ function Reed({ radius }: { radius: number }) {
   );
 }
 
-function CoinFace() {
+function CoinDisc() {
   return (
     <g>
       <circle r="138" fill={PAPER} stroke={INK} strokeWidth="3" />
       <Reed radius={132} />
       <circle r="116" fill={WASH} stroke={INK} strokeWidth="2.5" />
       <circle r="116" fill="url(#hatch)" />
+    </g>
+  );
+}
+
+function CoinLegend({
+  topId,
+  bottomId,
+  top,
+  bottom,
+  topSpacing,
+  bottomSpacing,
+}: {
+  topId: string;
+  bottomId: string;
+  top: string;
+  bottom: string;
+  topSpacing: string;
+  bottomSpacing: string;
+}) {
+  return (
+    <g>
+      <path id={topId} d="M -84,-54 A 100,100 0 0,1 84,-54" fill="none" />
+      <path id={bottomId} d="M -84,54 A 100,100 0 0,0 84,54" fill="none" />
+      <text
+        fill={INK}
+        fontSize="13"
+        fontFamily="var(--font-geist-sans), sans-serif"
+        letterSpacing={topSpacing}
+      >
+        <textPath href={`#${topId}`} startOffset="50%" textAnchor="middle">
+          {top}
+        </textPath>
+      </text>
+      <text
+        fill={INK}
+        fontSize="13"
+        fontFamily="var(--font-geist-sans), sans-serif"
+        letterSpacing={bottomSpacing}
+      >
+        <textPath href={`#${bottomId}`} startOffset="50%" textAnchor="middle">
+          {bottom}
+        </textPath>
+      </text>
+    </g>
+  );
+}
+
+function DollarMark() {
+  return (
+    <g>
       <path
         d="M34 -20 C36 -40 18 -56 0 -56 C-22 -56 -40 -44 -40 -28 C-40 -12 -22 -2 0 0 C22 2 40 12 40 28 C40 44 22 56 0 56 C-18 56 -36 40 -34 20"
         fill="none"
@@ -233,23 +284,43 @@ function CoinFace() {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <path
-        d="M0 -72 V72"
-        fill="none"
-        stroke={INK}
-        strokeWidth="9"
-        strokeLinecap="round"
+      <path d="M0 -72 V72" fill="none" stroke={INK} strokeWidth="9" strokeLinecap="round" />
+    </g>
+  );
+}
+
+function CoinFace() {
+  return (
+    <g>
+      <CoinDisc />
+      <DollarMark />
+      <CoinLegend
+        topId="coin-arc-top"
+        bottomId="coin-arc-bottom"
+        top="USDC · ONE DOLLAR"
+        bottom="ONE TOKEN"
+        topSpacing="1.6"
+        bottomSpacing="2.4"
       />
-      <path id="coin-ring" d="M0,-98 A98,98 0 1,1 -0.1,-98" fill="none" />
-      <text
-        fill={INK}
-        fontSize="10"
-        fontFamily="var(--font-geist-sans), sans-serif"
-        textLength="608"
-        lengthAdjust="spacing"
-      >
-        <textPath href="#coin-ring">USDC · ONE DOLLAR · ONE TOKEN · USDC · ONE DOLLAR · ONE TOKEN ·</textPath>
-      </text>
+    </g>
+  );
+}
+
+function CoinBack() {
+  return (
+    <g>
+      <CoinDisc />
+      <DollarMark />
+      <rect x="-42" y="-2" width="84" height="16" rx="2" fill={PAPER} stroke={INK} strokeWidth="3.5" />
+      <rect x="-42" y="22" width="84" height="16" rx="2" fill={PAPER} stroke={INK} strokeWidth="3.5" />
+      <CoinLegend
+        topId="coin-back-top"
+        bottomId="coin-back-bottom"
+        top="CIRCLE"
+        bottom="USDC"
+        topSpacing="3.2"
+        bottomSpacing="4"
+      />
     </g>
   );
 }
@@ -507,11 +578,63 @@ function InterestSplit() {
   );
 }
 
+type Spin = {
+  scale: number;
+  lift: number;
+  showBack: boolean;
+};
+
+const REST_SPIN: Spin = { scale: 1, lift: 0, showBack: false };
+
 export function Coin({ scene, previous, progress, filter, toy, reduced }: CoinProps) {
   const pose = applyFilter(blendScenes(scene, previous, reduced ? 1 : progress), filter);
+  const [spin, setSpin] = useState<Spin>(REST_SPIN);
+  const frame = useRef(0);
+  const canFlip = pose.coin.opacity > 0.2;
+
+  useEffect(() => () => clearTimeout(frame.current), []);
+
+  const flip = () => {
+    if (!canFlip) return;
+    clearTimeout(frame.current);
+    playCoinFlip();
+    if (reduced) {
+      setSpin((current) => ({ scale: 1, lift: 0, showBack: !current.showBack }));
+      return;
+    }
+
+    const start = performance.now();
+    const duration = 900;
+    const tick = () => {
+      const t = Math.min(1, (performance.now() - start) / duration);
+      const turn = Math.cos(t * Math.PI * 4);
+      setSpin({
+        scale: Math.max(Math.abs(turn), 0.04),
+        lift: Math.sin(t * Math.PI) * -34,
+        showBack: turn < 0,
+      });
+      if (t < 1) {
+        frame.current = window.setTimeout(tick, 16);
+        return;
+      }
+      setSpin(REST_SPIN);
+    };
+    frame.current = window.setTimeout(tick, 16);
+  };
+
+  const onFlipKeyDown = (event: KeyboardEvent<SVGGElement>) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    flip();
+  };
 
   return (
-    <svg viewBox="0 0 640 680" className="h-full w-full" role="img" aria-label="Illustrated breakdown of a USDC token">
+    <svg
+      viewBox="0 0 640 680"
+      className="h-full w-full"
+      role="group"
+      aria-label="Illustrated breakdown of a USDC token"
+    >
       <defs>
         <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
           <line x1="0" y1="0" x2="0" y2="7" stroke={TICK} strokeWidth="1.4" />
@@ -526,7 +649,26 @@ export function Coin({ scene, previous, progress, filter, toy, reduced }: CoinPr
       </defs>
 
       <Layer id="coin" pose={pose.coin}>
-        <CoinFace />
+        <g
+          data-coin-hit=""
+          role={canFlip ? "button" : undefined}
+          tabIndex={canFlip ? 0 : undefined}
+          aria-label={canFlip ? "Flip the USDC coin" : undefined}
+          style={{ cursor: canFlip ? "pointer" : undefined, pointerEvents: canFlip ? "auto" : "none" }}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={flip}
+          onKeyDown={onFlipKeyDown}
+        >
+          <g transform={`translate(0 ${spin.lift})`}>
+            <ellipse rx="8" ry="132" fill={TICK} stroke={INK} strokeWidth="2" />
+            <g opacity={spin.showBack ? 0 : 1} transform={`scale(${spin.showBack ? 0 : spin.scale} 1)`}>
+              <CoinFace />
+            </g>
+            <g opacity={spin.showBack ? 1 : 0} transform={`scale(${spin.showBack ? spin.scale : 0} 1)`}>
+              <CoinBack />
+            </g>
+          </g>
+        </g>
       </Layer>
 
       <Layer id="ledger" pose={pose.ledger}>
@@ -637,7 +779,12 @@ export function Coin({ scene, previous, progress, filter, toy, reduced }: CoinPr
 
 function Layer({ id, pose, children }: { id: LayerId; pose: Xform; children: ReactNode }) {
   return (
-    <g data-layer={id} opacity={pose.opacity} transform={`translate(${pose.x} ${pose.y}) scale(${pose.scale})`}>
+    <g
+      data-layer={id}
+      opacity={pose.opacity}
+      pointerEvents="none"
+      transform={`translate(${pose.x} ${pose.y}) scale(${pose.scale})`}
+    >
       {children}
     </g>
   );

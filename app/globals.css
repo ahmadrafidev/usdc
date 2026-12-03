@@ -73,3 +73,9 @@ body {
     scroll-behavior: auto;
   }
 }
+
+[data-coin-hit],
+[data-coin-hit]:focus,
+[data-coin-hit]:focus-visible {
+  outline: none;
+}
