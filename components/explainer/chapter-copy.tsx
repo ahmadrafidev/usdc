@@ -45,7 +45,7 @@ export function ChapterCopy({ chapter, index, isLast, filter, onFilter, toy, onT
           {chapter.title}
         </h2>
       )}
-      <div className="mt-4 max-w-md space-y-3 text-base leading-7 text-[var(--ink)] sm:mt-6 sm:space-y-4 sm:text-lg sm:leading-8">
+      <div className="mt-4 max-w-md space-y-3 text-base leading-7 break-words text-[var(--ink)] sm:mt-6 sm:space-y-4 sm:text-lg sm:leading-8">
         {chapter.paragraphs.map((paragraph) => (
           <p key={paragraph}>{paragraph}</p>
         ))}
